@@ -209,7 +209,26 @@ Example:
 `)
 }
 
+func generateCompletionScript() string {
+	return `# bash/zsh completion for git-suggest
+_git_suggest_completion() {
+    local cur opts
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    opts="--hook --install-hook --help --version"
+    COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+}
+complete -F _git_suggest_completion git-suggest
+`
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--completion" {
+		fmt.Println("Generating completion script")
+		fmt.Print(generateCompletionScript())
+		return
+	}
+
 	hookFlag := flag.String("hook", "", "Run git-suggest as a git hook with the commit file")
 	installHookFlag := flag.Bool("install-hook", false, "Install git-suggest git hook in current repository")
 	versionFlag := flag.Bool("version", false, "Show git-suggest version")
