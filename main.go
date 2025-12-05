@@ -2,67 +2,96 @@
 package main
 
 import (
-    "fmt"
-    "io/ioutil"
-    "os"
-    "os/exec"
-    "strings"
+	"context"
+	"fmt"
+	"io/ioutil"
+	"log"
+	"os"
+	"os/exec"
+	"strings"
+
+	openai "github.com/sashabaranov/go-openai"
 )
 
 // model
 func generateCommitMessage(diff string) string {
-    if strings.Contains(diff, "fix") {
-        return "fix: 修复问题"
-    }
-    if strings.Contains(diff, "add") || strings.Contains(diff, "new") {
-        return "feat: 添加新功能"
-    }
-    return "chore: 常规更新"
+	apiKey := os.Getenv("OPENAI_API_KEY")
+	baseURL := os.Getenv("OPENAI_BASE_URL")
+	model := os.Getenv("OPENAI_MODEL")
+
+	if apiKey == "" {
+		log.Fatal("OPENAI_API_KEY is not set")
+	}
+
+	config := openai.DefaultConfig(apiKey)
+	config.BaseURL = baseURL
+
+	client := openai.NewClientWithConfig(config)
+
+	prompt := fmt.Sprintf("Generate a concise Git commit message for the following changes:\n%s", diff)
+
+	resp, err := client.CreateChatCompletion(
+		context.Background(),
+		openai.ChatCompletionRequest{
+			Model: model,
+			Messages: []openai.ChatCompletionMessage{
+				{Role: "user", Content: prompt},
+			},
+			Temperature: 0.2,
+		},
+	)
+	if err != nil {
+		log.Fatalf("OpenAI API error: %v", err)
+	}
+
+	message := strings.TrimSpace(resp.Choices[0].Message.Content)
+
+	return message
 }
 
 // git diff --cached
 func getStagedDiff() (string, error) {
-    cmd := exec.Command("git", "diff", "--cached")
-    out, err := cmd.Output()
-    if err != nil {
-        return "", err
-    }
-    return string(out), nil
+	cmd := exec.Command("git", "diff", "--cached")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 // handle hook
 func handleHook(commitFile string) error {
-    diff, err := getStagedDiff()
-    if err != nil {
-        return err
-    }
-    if diff == "" {
-        return nil // no staged changes
-    }
+	diff, err := getStagedDiff()
+	if err != nil {
+		return err
+	}
+	if diff == "" {
+		return nil // no staged changes
+	}
 
-    msg := generateCommitMessage(diff)
+	msg := generateCommitMessage(diff)
 
-    // read original commit message
-    content, err := ioutil.ReadFile(commitFile)
-    if err != nil {
-        return err
-    }
+	// read original commit message
+	content, err := ioutil.ReadFile(commitFile)
+	if err != nil {
+		return err
+	}
 
-    // write AI suggestion to commit message file
-    newContent := fmt.Sprintf("%s\n\n%s", msg, string(content))
-    return ioutil.WriteFile(commitFile, []byte(newContent), 0644)
+	// write AI suggestion to commit message file
+	newContent := fmt.Sprintf("%s\n\n%s", msg, string(content))
+	return ioutil.WriteFile(commitFile, []byte(newContent), 0644)
 }
 
 func main() {
-    args := os.Args
-    if len(args) > 1 && args[1] == "--hook" && len(args) > 2 {
-        commitFile := args[2]
-        err := handleHook(commitFile)
-        if err != nil {
-            fmt.Println("sgit hook error:", err)
-            os.Exit(1)
-        }
-    } else {
-        fmt.Println("sgit: CLI usage or future commands")
-    }
+	args := os.Args
+	if len(args) > 1 && args[1] == "--hook" && len(args) > 2 {
+		commitFile := args[2]
+		err := handleHook(commitFile)
+		if err != nil {
+			fmt.Println("git-suggest hook error:", err)
+			os.Exit(1)
+		}
+	} else {
+		fmt.Println("git-suggest: CLI usage or future commands")
+	}
 }
