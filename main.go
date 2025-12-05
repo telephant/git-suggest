@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"os"
 	"os/exec"
@@ -12,9 +11,10 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
-
 	openai "github.com/sashabaranov/go-openai"
 )
+
+const MAX_DIFF_LINES = 1000
 
 // model
 func generateCommitMessage(diff string) string {
@@ -41,16 +41,40 @@ func generateCommitMessage(diff string) string {
 
 	client := openai.NewClientWithConfig(config)
 
-	prompt := fmt.Sprintf(`
-	Generate a **concise, single-line Git commit message in English** that clearly describes the following changes. 
-	Use action verbs like "Add", "Fix", "Update", "Remove", "Refactor", etc. 
-	Do not use vague phrases like "recent changes" or "misc updates".
+	prompt := ""
 
-	Changes:
-	%s
+	lines := strings.Split(diff, "\n")
+	if len(lines) > MAX_DIFF_LINES {
+		fmt.Println("diff is too large, only sending file names and changes types")
+		// diff is too large, only send file names and changes types
+		files, err := getStagedFilesSummary()
+		if err != nil {
+			log.Fatal("Error getting staged files summary")
+		}
+		prompt = fmt.Sprintf(`
+		Generate a concise, single-line Git commit message in English based on the following staged files:
+		Use action verbs like "Add", "Fix", "Update", "Remove", "Refactor", etc.
+		Do not use vague phrases like "recent changes" or "misc updates".
 
-	Return only the commit message, no other text or formatting.
-	`, diff)
+		Files:
+		%s
+
+		Return only the commit message, no other text or formatting.
+		`, files)
+	} else {
+		fmt.Println("diff is small, sending complete diff")
+		// diff is small, send complete diff
+		prompt = fmt.Sprintf(`
+		Generate a concise, single-line Git commit message in English based on the following staged changes.
+		Use action verbs like "Add", "Fix", "Update", "Remove", "Refactor", etc.
+		Do not use vague phrases like "recent changes" or "misc updates".
+
+		Changes:
+		%s
+
+		Return only the commit message, no other text or formatting.
+		`, diff)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -83,6 +107,15 @@ func getStagedDiff() (string, error) {
 	return string(out), nil
 }
 
+func getStagedFilesSummary() (string, error) {
+	cmd := exec.Command("git", "diff", "--name-status", "--cached")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 // handle hook
 func handleHook(commitFile string) error {
 	diff, err := getStagedDiff()
@@ -96,14 +129,14 @@ func handleHook(commitFile string) error {
 	msg := generateCommitMessage(diff)
 
 	// read original commit message
-	content, err := ioutil.ReadFile(commitFile)
+	content, err := os.ReadFile(commitFile)
 	if err != nil {
 		return err
 	}
 
 	// write AI suggestion to commit message file
 	newContent := fmt.Sprintf("%s\n\n%s", msg, string(content))
-	return ioutil.WriteFile(commitFile, []byte(newContent), 0644)
+	return os.WriteFile(commitFile, []byte(newContent), os.ModePerm)
 }
 
 func main() {
