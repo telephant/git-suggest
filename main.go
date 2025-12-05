@@ -65,8 +65,7 @@ func generateCommitMessage(diff string) string {
 
 // git diff --cached
 func getStagedDiff() (string, error) {
-	// cmd := exec.Command("git", "diff", "--cached")
-	cmd := exec.Command("git", "diff", "--cached", "--name-status", "-U0")
+	cmd := exec.Command("git", "diff", "--cached")
 
 	out, err := cmd.Output()
 	if err != nil {
