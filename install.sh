@@ -43,7 +43,6 @@ cat > "$HOOK_FILE" <<EOF
 
 HOOK_ARG="\$1"
 
-# 后台运行 git-suggest
 "$GIT_SUGGEST_PATH" --hook "\$HOOK_ARG" &
 PID=\$!
 

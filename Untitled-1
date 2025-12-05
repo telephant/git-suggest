@@ -1,8 +1,0 @@
-curl https://api.chatanywhere.tech/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer sk-MvhgfLb4PtcOsb1TrL5xUig1HCuOeHsM6s5s6ICRDCTq2jHm' \
-  -d '{
-  "mdel": "gpt-3.5-turbo",
-  "messages": [{"role": "user", "content": "Say this is a test!"}],
-  "temperature": 0.7
-}'
