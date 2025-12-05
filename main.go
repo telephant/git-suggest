@@ -41,7 +41,16 @@ func generateCommitMessage(diff string) string {
 
 	client := openai.NewClientWithConfig(config)
 
-	prompt := fmt.Sprintf("Generate a concise Git commit message as a single line for the following changes:\n%s", diff)
+	prompt := fmt.Sprintf(`
+	Generate a **concise, single-line Git commit message in English** that clearly describes the following changes. 
+	Use action verbs like "Add", "Fix", "Update", "Remove", "Refactor", etc. 
+	Do not use vague phrases like "recent changes" or "misc updates".
+
+	Changes:
+	%s
+
+	Return only the commit message, no other text or formatting.
+	`, diff)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
