@@ -4,29 +4,90 @@
 # automatically install git-suggest hook
 # ----------------------------
 
-# build git-suggest
-go build -o git-suggest main.go
-if [ $? -ne 0 ]; then
-    echo "Error: Failed to build git-suggest"
+set -e
+
+# Detect OS and architecture
+OS="$(uname | tr '[:upper:]' '[:lower:]')"
+ARCH="$(uname -m)"
+echo "Detected OS: $OS, ARCH: $ARCH"
+
+# Default values
+INSTALL_DIR="$HOME/bin"  # fallback
+BINARY_NAME="git-suggest"
+
+# OS-specific settings
+if [[ "$OS" == "darwin" ]]; then
+    GOOS="darwin"
+    GOARCH="amd64"
+    POSSIBLE_DIRS=("/usr/bin" "/usr/local/bin")
+    BINARY_NAME="git-suggest"
+elif [[ "$OS" == "linux" ]]; then
+    GOOS="linux"
+    GOARCH="amd64"
+    POSSIBLE_DIRS=("/usr/bin" "/usr/local/bin")
+    BINARY_NAME="git-suggest"
+elif [[ "$OS" == "windows" ]]; then
+    GOOS="windows"
+    GOARCH="amd64"
+    POSSIBLE_DIRS=(
+      "$HOME/bin"
+      "$Env:USERPROFILE\\AppData\\Local\\Programs\\git-suggest"
+      "C:\\Program Files\\git-suggest"
+    )
+    BINARY_NAME="git-suggest.exe"
+else
+    echo "Error: Unsupported OS: $OS"
     exit 1
 fi
 
-# copy git-suggest to project root directory
-cp git-suggest "$ROOT_DIR/git-suggest"
+# Build git-suggest
+echo "Building $BINARY_NAME..."
+GOOS="$GOOS" GOARCH="$GOARCH" go build -o "$BINARY_NAME" main.go
+echo "Build complete."
+
+# Determine installation directory
+INSTALL_DIR=""
+for dir in "${POSSIBLE_DIRS[@]}"; do
+    if [[ -d "$dir" && -w "$dir" ]]; then
+        INSTALL_DIR="$dir"
+        break
+    fi
+done
+
+# fallback if no writable dir found
+if [[ -z "$INSTALL_DIR" ]]; then
+    INSTALL_DIR="$HOME/bin"
+    mkdir -p "$INSTALL_DIR"
+    echo "Created fallback directory $INSTALL_DIR"
+fi
+
+# Copy binary
+GIT_SUGGEST_PATH="$INSTALL_DIR/$BINARY_NAME"
+cp "$BINARY_NAME" "$GIT_SUGGEST_PATH"
+chmod +x "$GIT_SUGGEST_PATH"
+echo "git-suggest installed to $GIT_SUGGEST_PATH"
+
+# PATH warning
+if ! echo "$PATH" | grep -q "$INSTALL_DIR"; then
+    echo "Warning: $INSTALL_DIR is not in your PATH."
+    echo "Add the following line to your shell profile (e.g., ~/.bashrc or ~/.zshrc):"
+    echo "export PATH=\"$INSTALL_DIR:\$PATH\""
+fi
+
+echo "Installation complete."
 
 # get project root directory
-ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [ -z "$ROOT_DIR" ]; then
+PROJECT_DIR="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "$PROJECT_DIR" ]; then
     echo "Error: Not inside a git repository."
     exit 1
 fi
 
 # Hooks directory
-HOOK_DIR="$ROOT_DIR/.git/hooks"
+HOOK_DIR="$PROJECT_DIR/.git/hooks"
 mkdir -p "$HOOK_DIR"
 echo "Hooks directory: $HOOK_DIR"
 # git-suggest executable file path (project inside)
-GIT_SUGGEST_PATH="$ROOT_DIR/git-suggest"
 
 if [ ! -f "$GIT_SUGGEST_PATH" ]; then
     echo "Error: git-suggest not found at $GIT_SUGGEST_PATH"
