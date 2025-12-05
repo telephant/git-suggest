@@ -1,7 +1,7 @@
 class GitSuggest < Formula
   desc "Automatically generate Git commit messages"
   homepage "https://github.com/telephant/git-suggest"
-  url "https://github.com/telephant/git-suggest/archive/v0.1.0.tar.gz"
+  url "https://github.com/telephant/git-suggest/archive/v#{version}.tar.gz"
   sha256 "sha256 of the tar.gz"
   license "MIT"
 
