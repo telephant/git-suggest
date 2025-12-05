@@ -16,31 +16,7 @@ import (
 
 const MAX_DIFF_LINES = 1000
 
-// model
-func generateCommitMessage(diff string) string {
-	fmt.Println("generating commit message", diff)
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
-	}
-
-	apiKey := os.Getenv("OPENAI_API_KEY")
-	baseURL := os.Getenv("OPENAI_BASE_URL")
-	model := os.Getenv("OPENAI_MODEL")
-
-	fmt.Println("apiKey", apiKey)
-	fmt.Println("baseURL", baseURL)
-	fmt.Println("model", model)
-
-	if apiKey == "" {
-		log.Fatal("OPENAI_API_KEY is not set")
-	}
-
-	config := openai.DefaultConfig(apiKey)
-	config.BaseURL = baseURL
-
-	client := openai.NewClientWithConfig(config)
-
+func generatePrompt(diff string) string {
 	prompt := ""
 
 	lines := strings.Split(diff, "\n")
@@ -76,8 +52,34 @@ func generateCommitMessage(diff string) string {
 		`, diff)
 	}
 
+	return prompt
+}
+
+// model
+func generateCommitMessage(diff string) string {
+	fmt.Println("generating commit message", diff)
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatal("Error loading .env file")
+	}
+
+	apiKey := os.Getenv("OPENAI_API_KEY")
+	baseURL := os.Getenv("OPENAI_BASE_URL")
+	model := os.Getenv("OPENAI_MODEL")
+
+	if apiKey == "" {
+		log.Fatal("OPENAI_API_KEY is not set")
+	}
+
+	config := openai.DefaultConfig(apiKey)
+	config.BaseURL = baseURL
+
+	client := openai.NewClientWithConfig(config)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+
+	prompt := generatePrompt(diff)
 
 	resp, err := client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
 		Model: model,
