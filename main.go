@@ -9,15 +9,28 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
+
+	"github.com/joho/godotenv"
 
 	openai "github.com/sashabaranov/go-openai"
 )
 
 // model
 func generateCommitMessage(diff string) string {
+	fmt.Println("generating commit message", diff)
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatal("Error loading .env file")
+	}
+
 	apiKey := os.Getenv("OPENAI_API_KEY")
 	baseURL := os.Getenv("OPENAI_BASE_URL")
 	model := os.Getenv("OPENAI_MODEL")
+
+	fmt.Println("apiKey", apiKey)
+	fmt.Println("baseURL", baseURL)
+	fmt.Println("model", model)
 
 	if apiKey == "" {
 		log.Fatal("OPENAI_API_KEY is not set")
@@ -28,18 +41,19 @@ func generateCommitMessage(diff string) string {
 
 	client := openai.NewClientWithConfig(config)
 
-	prompt := fmt.Sprintf("Generate a concise Git commit message for the following changes:\n%s", diff)
+	prompt := fmt.Sprintf("Generate a concise Git commit message as a single line for the following changes:\n%s", diff)
 
-	resp, err := client.CreateChatCompletion(
-		context.Background(),
-		openai.ChatCompletionRequest{
-			Model: model,
-			Messages: []openai.ChatCompletionMessage{
-				{Role: "user", Content: prompt},
-			},
-			Temperature: 0.2,
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	resp, err := client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
+		Model: model,
+		Messages: []openai.ChatCompletionMessage{
+			{Role: "user", Content: prompt},
 		},
-	)
+		Temperature: 0.2,
+	})
+	fmt.Println("resp", resp)
 	if err != nil {
 		log.Fatalf("OpenAI API error: %v", err)
 	}
@@ -51,7 +65,9 @@ func generateCommitMessage(diff string) string {
 
 // git diff --cached
 func getStagedDiff() (string, error) {
-	cmd := exec.Command("git", "diff", "--cached")
+	// cmd := exec.Command("git", "diff", "--cached")
+	cmd := exec.Command("git", "diff", "--cached", "--name-status", "-U0")
+
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
